@@ -1,6 +1,20 @@
 # Copyright The OpenTelemetry Authors
 # SPDX-License-Identifier: Apache-2.0
 
+# Devin repository blueprint for opentelemetry-demo
+#
+# Git-backed blueprint. Devin syncs this file from the repo's DEFAULT branch
+# only, so set the fork's default branch to demo-baseline-v1. Then in Devin:
+# Settings > Environment > Blueprints > add the repo (source: Git), and on the
+# Advanced tab enable "Run on every commit" (GitHub.com only); otherwise press
+# Sync after each change to this file.
+# Docs: https://docs.devin.ai/onboard-devin/environment/git-backed-blueprints
+#       https://docs.devin.ai/onboard-devin/environment/blueprint-reference
+#
+# Every service builds and runs in Docker, so the host only needs the tooling
+# used by the Makefile and .github/workflows/checks.yml: Node 26 (markdownlint),
+# Python 3 (yamllint, sanity checks), Go 1.27.5 (misspell, addlicense, chloggen).
+
 initialize:
   - name: Install Node.js
     uses: github.com/actions/setup-node@v4
@@ -14,57 +28,85 @@ initialize:
     uses: github.com/actions/setup-go@v5
     with:
       go-version: "1.27.5"
-  - name: Install Docker and Compose plugin
+  - name: Install and start Docker
     run: |
+      set -eux
       if ! command -v docker >/dev/null 2>&1; then
-        sudo apt-get update
-        sudo apt-get install -y docker.io docker-compose-v2
-        sudo usermod -aG docker "$USER"
+        curl -fsSL https://get.docker.com | sudo sh
       fi
-      docker --version
+      sudo usermod -aG docker "$USER" || true
+      sudo systemctl enable --now docker || sudo service docker start || true
       docker compose version
 
 maintenance:
   - name: Install repo tooling
     run: |
+      set -eux
       npm ci
       make install-yamllint
       make install-tools
 
 knowledge:
+  - name: architecture
+    contents: |
+      Polyglot microservice shop (Astronomy Shop) instrumented with OpenTelemetry.
+      Each service lives in src/<service> with its own Dockerfile; gRPC contracts
+      are in pb/demo.proto. Compose layers: compose.yaml (core), compose.full.yaml
+      (Kafka services), compose.observability.yaml (collector, Jaeger, Grafana,
+      Prometheus, OpenSearch), compose.extras.yaml, compose.agent.yaml (agentic
+      services). Custom telemetry is defined in telemetry-schema/ (Weaver registry).
+
   - name: build
     contents: |
-      All services build as Docker images via Docker Compose.
-      - Build every image: make build
-      - Build one service: make build service=<name> (e.g. make build service=frontend)
-      - Rebuild and restart one running service: make redeploy service=<name>
-      - Regenerate protobuf code after editing pb/demo.proto: make docker-generate-protobuf
-  - name: dev-server
+      Build every image: make build
+      One service:       make build service=<name>   (e.g. service=checkout)
+      Rebuild and restart a running service: make redeploy service=<name>
+      After editing pb/demo.proto: make docker-generate-protobuf
+      accounting, checkout, chatbot, flagd-ui, fraud-detection, product-catalog,
+      recommendation and shipping run their unit tests inside the Docker build,
+      so make build service=<name> is also their unit test.
+
+  - name: run
     contents: |
-      - Start the full demo: make start (UI at http://localhost:8080)
-      - Start a smaller stack: make start-minimal
-      - Stop everything and remove volumes: make stop
-      - Jaeger: http://localhost:8080/jaeger/ui, Grafana: http://localhost:8080/grafana/,
-        feature flags: http://localhost:8080/feature/, load generator: http://localhost:8080/loadgen/
-      The full demo needs roughly 6 GB of memory for Docker.
+      Full demo:  make start          (needs ~6 GB RAM for Docker)
+      Lighter:    make start-minimal  (core services + observability)
+      Status:     docker compose ps
+      Logs:       docker compose logs --tail=100 <service>
+      Stop:       make stop           (also deletes volumes)
+      URLs: store http://localhost:8080, Jaeger /jaeger/ui, Grafana /grafana/,
+      feature flags /feature/, load generator /loadgen/, telemetry docs /telemetry/.
+
   - name: test
     contents: |
-      - Frontend Cypress tests: make run-frontend-tests
-      - End-to-end telemetry tests (starts the demo, runs tests, stops it): make run-telemetry-tests
-      - Lighter variant: make run-telemetry-tests-minimal
-      - Repo sanity checks: python3 ./internal/tools/sanitycheck.py and python3 ./internal/tools/check_collector_pipelines.py
-      - Some services also run unit tests during their Docker build, so make build service=<name> exercises them.
+      Frontend Cypress tests:  make run-frontend-tests
+      Telemetry e2e tests:     make run-telemetry-tests (starts the demo, runs
+                               tests, always stops it; takes ~10 minutes)
+      Lighter variant:         make run-telemetry-tests-minimal
+      Repo sanity checks:      python3 ./internal/tools/sanitycheck.py
+                               python3 ./internal/tools/check_collector_pipelines.py
+
   - name: lint
     contents: |
-      - Markdown: make markdownlint
-      - YAML: yamllint . --strict
-      - Spelling: make misspell (auto-fix with make fix)
-      - License headers: make checklicense (add with make addlicense)
-      - Changelog fragments: make chlog-new to create one, make chlog-validate to check
-      - Telemetry schema changes must pass weaver registry check against telemetry-schema/
+      Markdown:        make markdownlint
+      YAML:            yamllint . --strict
+      Spelling:        make misspell   (auto-fix: make fix)
+      License headers: make checklicense   (add: make addlicense)
+      Changelog:       make chlog-new, then make chlog-validate
+      Telemetry schema changes must pass weaver registry check on telemetry-schema/.
+
   - name: conventions
     contents: |
-      Follow AGENTS.md and CONTRIBUTING.md. Notably: define new telemetry attributes/metrics in
-      telemetry-schema/ before using them and use the demo. prefix; keep code comments minimal;
-      disclose AI assistance with an Assisted-by: commit trailer and never use Co-authored-by: for AI.
-      Every user-facing change needs a .chloggen fragment.
+      Follow AGENTS.md and CONTRIBUTING.md. Define new attributes and metrics in
+      telemetry-schema/ before using them, prefer upstream semconv attributes, and
+      use the demo. prefix (never app.). Keep code comments minimal. Disclose AI
+      help with an Assisted-by: commit trailer; never use Co-authored-by: for AI.
+
+  - name: definition-of-done
+    contents: |
+      Before opening a PR: the changed services build with make build
+      service=<name>; lint and sanity checks pass; user-facing changes have a
+      .chloggen fragment; the demo starts with make start (or start-minimal) and
+      every container is healthy; run-telemetry-tests passes when telemetry
+      changed. Paste the command output into the PR. Open the PR against
+      demo-baseline-v1 and leave it unmerged. Never push to main or
+      demo-baseline-v1.
