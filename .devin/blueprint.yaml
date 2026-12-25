@@ -1,0 +1,70 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+initialize:
+  - name: Install Node.js
+    uses: github.com/actions/setup-node@v4
+    with:
+      node-version: "26"
+  - name: Install Python
+    uses: github.com/actions/setup-python@v5
+    with:
+      python-version: "3.x"
+  - name: Install Go
+    uses: github.com/actions/setup-go@v5
+    with:
+      go-version: "1.27.5"
+  - name: Install Docker and Compose plugin
+    run: |
+      if ! command -v docker >/dev/null 2>&1; then
+        sudo apt-get update
+        sudo apt-get install -y docker.io docker-compose-v2
+        sudo usermod -aG docker "$USER"
+      fi
+      docker --version
+      docker compose version
+
+maintenance:
+  - name: Install repo tooling
+    run: |
+      npm ci
+      make install-yamllint
+      make install-tools
+
+knowledge:
+  - name: build
+    contents: |
+      All services build as Docker images via Docker Compose.
+      - Build every image: make build
+      - Build one service: make build service=<name> (e.g. make build service=frontend)
+      - Rebuild and restart one running service: make redeploy service=<name>
+      - Regenerate protobuf code after editing pb/demo.proto: make docker-generate-protobuf
+  - name: dev-server
+    contents: |
+      - Start the full demo: make start (UI at http://localhost:8080)
+      - Start a smaller stack: make start-minimal
+      - Stop everything and remove volumes: make stop
+      - Jaeger: http://localhost:8080/jaeger/ui, Grafana: http://localhost:8080/grafana/,
+        feature flags: http://localhost:8080/feature/, load generator: http://localhost:8080/loadgen/
+      The full demo needs roughly 6 GB of memory for Docker.
+  - name: test
+    contents: |
+      - Frontend Cypress tests: make run-frontend-tests
+      - End-to-end telemetry tests (starts the demo, runs tests, stops it): make run-telemetry-tests
+      - Lighter variant: make run-telemetry-tests-minimal
+      - Repo sanity checks: python3 ./internal/tools/sanitycheck.py and python3 ./internal/tools/check_collector_pipelines.py
+      - Some services also run unit tests during their Docker build, so make build service=<name> exercises them.
+  - name: lint
+    contents: |
+      - Markdown: make markdownlint
+      - YAML: yamllint . --strict
+      - Spelling: make misspell (auto-fix with make fix)
+      - License headers: make checklicense (add with make addlicense)
+      - Changelog fragments: make chlog-new to create one, make chlog-validate to check
+      - Telemetry schema changes must pass weaver registry check against telemetry-schema/
+  - name: conventions
+    contents: |
+      Follow AGENTS.md and CONTRIBUTING.md. Notably: define new telemetry attributes/metrics in
+      telemetry-schema/ before using them and use the demo. prefix; keep code comments minimal;
+      disclose AI assistance with an Assisted-by: commit trailer and never use Co-authored-by: for AI.
+      Every user-facing change needs a .chloggen fragment.
