@@ -1,0 +1,295 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+name: Torque ephemeral environment
+
+on:
+  pull_request:
+  push:
+    branches: [demo-baseline-v1]
+  workflow_dispatch:
+    inputs:
+      keep_environment:
+        description: Leave the environment running after the tests
+        type: boolean
+        default: false
+      test_scope:
+        description: Test only the changed components, or everything
+        type: choice
+        options: [changed, all]
+        default: changed
+      test_types:
+        description: Which tests to run
+        type: choice
+        options: [both, ui, api]
+        default: both
+      compare_with_baseline:
+        description: Also start a baseline-only environment and run the same tests on it
+        type: boolean
+        default: false
+      duration:
+        description: Environment lifetime in minutes before Torque ends it
+        type: string
+        default: '120'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: torque-ephemeral-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  BASELINE_BRANCH: demo-baseline-v1
+  COMPOSE_FILES: >-
+    -f compose.yaml -f compose.full.yaml -f compose.observability.yaml
+    -f compose.extras.yaml -f compose.agent.yaml -f compose.tests.yaml
+
+jobs:
+  plan:
+    name: Plan component builds
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read  # check which baseline images exist
+    outputs:
+      image_repository: ${{ steps.names.outputs.image_repository }}
+      build_tag: ${{ steps.names.outputs.build_tag }}
+      update_baseline: ${{ steps.names.outputs.update_baseline }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      tags: ${{ steps.plan.outputs.tags }}
+      component_inputs: ${{ steps.plan.outputs.component_inputs }}
+      baseline_inputs: ${{ steps.plan.outputs.baseline_inputs }}
+      changed: ${{ steps.plan.outputs.changed }}
+      variants: ${{ steps.names.outputs.variants }}
+      shared_tag: ${{ steps.plan.outputs.shared_tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compute image repository and build tag
+        id: names
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMPARE: ${{ inputs.compare_with_baseline }}
+        run: |
+          if [ "$COMPARE" = "true" ]; then
+            echo 'variants=["branch","baseline"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'variants=["branch"]' >> "$GITHUB_OUTPUT"
+          fi
+          echo "image_repository=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "build_tag=b${RUN_NUMBER}-${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" != "pull_request" ] && [ "$REF_NAME" = "$BASELINE_BRANCH" ]; then
+            echo "update_baseline=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "update_baseline=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Decide which components to build
+        id: plan
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || format('origin/{0}', env.BASELINE_BRANCH) }}
+          BUILD_TAG: ${{ steps.names.outputs.build_tag }}
+          IMAGE_TEMPLATE: ${{ steps.names.outputs.image_repository }}:{tag}
+          TAG_STYLE: suffixed
+          SHARED_PATHS: .env
+          SHARED_TAG_FROM: flagd-ui
+        run: ./torque/scripts/plan-builds.sh torque/components.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: plan
+    if: ${{ needs.plan.outputs.matrix != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write  # push images to GHCR
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      IMAGE_NAME: ${{ needs.plan.outputs.image_repository }}
+      DEMO_VERSION: ${{ needs.plan.outputs.build_tag }}
+      SERVICE: ${{ matrix.name }}
+      REF: ${{ matrix.ref }}
+      BASELINE_REF: ${{ matrix.baseline_ref }}
+      UPDATE_BASELINE: ${{ needs.plan.outputs.update_baseline }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Build and push image
+        run: |
+          docker compose --env-file .env --env-file .env.override $COMPOSE_FILES build "$SERVICE"
+          docker compose --env-file .env --env-file .env.override $COMPOSE_FILES push "$SERVICE"
+      - name: Promote to baseline
+        if: ${{ env.UPDATE_BASELINE == 'true' }}
+        run: docker buildx imagetools create --tag "$BASELINE_REF" "$REF"
+
+  environment:
+    name: ${{ matrix.variant }} environment
+    needs: [plan, build]
+    if: >-
+      ${{ always() && vars.TORQUE_SPACE != '' && github.event_name != 'push' && needs.plan.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read  # the cluster pulls images with this job's short-lived token
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+    env:
+      VARIANT: ${{ matrix.variant }}
+      TESTS_IMAGE: ${{ needs.plan.outputs.image_repository }}:${{ matrix.variant == 'baseline' && 'baseline-frontend-tests' || fromJSON(needs.plan.outputs.tags)['frontend-tests'] }}
+    steps:
+      - name: Start environment
+        id: start
+        uses: QualiTorque/torque-start-environment@95b563407904526a7a2a345eacdf1447e9c7cda1  # v1.0.4
+        with:
+          space: ${{ vars.TORQUE_SPACE }}
+          torque_token: ${{ secrets.TORQUE_TOKEN }}
+          torque_hostname: ${{ vars.TORQUE_HOSTNAME || 'portal.qtorque.io' }}
+          blueprint_name: opentelemetry-demo
+          repository_name: ${{ vars.TORQUE_REPOSITORY || 'opentelemetry-demo' }}
+          branch: ${{ github.head_ref || github.ref_name }}
+          environment_name: otel-demo-${{ needs.plan.outputs.build_tag }}-${{ matrix.variant }}
+          duration: ${{ inputs.duration || '120' }}
+          timeout: 45
+          inputs: >-
+            agent=${{ vars.TORQUE_AGENT }},
+            image_repository=${{ needs.plan.outputs.image_repository }},
+            image_tag=${{ matrix.variant == 'baseline' && 'baseline' || needs.plan.outputs.shared_tag }},
+            registry_username=${{ github.actor }},
+            registry_password=${{ github.token }},
+            ${{ matrix.variant == 'baseline' && needs.plan.outputs.baseline_inputs || needs.plan.outputs.component_inputs }}
+      - name: Read the store URL from the environment outputs
+        id: url
+        env:
+          DETAILS: ${{ steps.start.outputs.environment_details }}
+        run: |
+          APP_URL=$(jq -r '[.. | objects | select(.name? == "app_url") | .value // empty] | first // empty' <<< "$DETAILS")
+          if [ -z "$APP_URL" ]; then
+            echo "::error::app_url output not found in the environment details"
+            exit 1
+          fi
+          echo "APP_URL=$APP_URL" >> "$GITHUB_ENV"
+          echo "### $VARIANT environment: $APP_URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out the environment test suite
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ vars.ENV_TESTS_REPOSITORY || 'knadendla/devin-ai-demos' }}
+          ref: ${{ vars.ENV_TESTS_REF || 'main' }}
+          path: env-tests-src
+          persist-credentials: false
+      - name: Install Playwright
+        working-directory: env-tests-src/env-tests
+        env:
+          TEST_TYPES: ${{ inputs.test_types || 'both' }}
+        run: |
+          npm ci --no-audit --no-fund
+          if [ "$TEST_TYPES" != "api" ]; then
+            npx playwright install --with-deps chromium
+          fi
+      - name: Run UI and API tests
+        working-directory: env-tests-src/env-tests
+        env:
+          COMPONENTS: >-
+            ${{ (inputs.test_scope == 'all' || needs.plan.outputs.changed == 'all') && 'all'
+            || needs.plan.outputs.changed }}
+          TEST_TYPES: ${{ inputs.test_types || 'both' }}
+          RESULTS_DIR: ${{ github.workspace }}/env-test-results
+          CI: 'true'
+        run: ./run.sh --repo opentelemetry-demo --url "$APP_URL" --components "$COMPONENTS" --types "$TEST_TYPES"
+      - name: Add test results to the summary
+        if: ${{ always() && steps.url.outcome == 'success' }}
+        run: |
+          if [ -f env-test-results/summary.md ]; then
+            cat env-test-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the test report
+        if: ${{ always() && steps.url.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: env-tests-${{ matrix.variant }}
+          path: env-test-results
+          retention-days: 14
+      - name: Log in to GHCR
+        if: ${{ inputs.test_scope == 'all' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Run frontend Cypress tests against the environment
+        if: ${{ inputs.test_scope == 'all' }}
+        run: |
+          docker run --rm \
+            -e NODE_ENV=production \
+            -e FRONTEND_ADDR="${APP_URL#http://}" \
+            "$TESTS_IMAGE"
+      - name: Record the test result
+        if: ${{ always() && steps.url.outcome == 'success' }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          echo "$VARIANT tests: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+      - name: End environment
+        if: ${{ always() && steps.start.outputs.environment_id != '' && !inputs.keep_environment }}
+        uses: QualiTorque/torque-end-environment@b14506258395ec40de22df993cf2704965ace52a  # v1.0.1
+        with:
+          space: ${{ vars.TORQUE_SPACE }}
+          torque_token: ${{ secrets.TORQUE_TOKEN }}
+          torque_hostname: ${{ vars.TORQUE_HOSTNAME || 'portal.qtorque.io' }}
+          environment_id: ${{ steps.start.outputs.environment_id }}
+
+  ready-to-merge:
+    name: Ready to merge
+    needs: [plan, environment]
+    if: >-
+      ${{ always() && github.event_name == 'pull_request' && vars.READY_TO_MERGE_LABEL != ''
+      && needs.environment.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write  # create the label
+      pull-requests: write  # add or remove it on the pull request
+    steps:
+      - name: Label the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ vars.READY_TO_MERGE_LABEL }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.environment.result }}
+        run: |
+          gh label create "$LABEL" --repo "$REPO" --color 0E8A16 \
+            --description "Deployed to Torque and passed the environment tests" 2> /dev/null || true
+          if [ "$RESULT" = "success" ]; then
+            gh pr edit "$PR" --repo "$REPO" --add-label "$LABEL"
+          else
+            gh pr edit "$PR" --repo "$REPO" --remove-label "$LABEL" || true
+            echo "::error::Environment tests did not pass ($RESULT); not ready to merge"
+            exit 1
+          fi

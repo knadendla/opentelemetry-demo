@@ -1,0 +1,76 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Every component and subchart starts disabled; each Torque grain enables one tier.
+opentelemetry-demo:
+  default:
+    image:
+      pullSecrets:
+        - name: ghcr-pull
+  components:
+    accounting:
+      enabled: false
+    ad:
+      enabled: false
+    agent:
+      enabled: false
+    cart:
+      enabled: false
+    chatbot:
+      enabled: false
+    checkout:
+      enabled: false
+    currency:
+      enabled: false
+    email:
+      enabled: false
+    fraud-detection:
+      enabled: false
+    frontend:
+      enabled: false
+    frontend-proxy:
+      enabled: false
+    image-provider:
+      enabled: false
+    load-generator:
+      enabled: false
+    mcp:
+      enabled: false
+    payment:
+      enabled: false
+    product-catalog:
+      enabled: false
+    quote:
+      enabled: false
+    recommendation:
+      enabled: false
+    shipping:
+      enabled: false
+    flagd:
+      enabled: false
+    kafka:
+      enabled: false
+    astronomy-db:
+      enabled: false
+    valkey-cart:
+      enabled: false
+    telemetry-docs:
+      enabled: false
+    opamp-server:
+      enabled: false
+    firepit:
+      enabled: false
+  opentelemetry-collector:
+    enabled: false
+  jaeger:
+    enabled: false
+  prometheus:
+    enabled: false
+    rbac:
+      create: false
+  grafana:
+    enabled: false
+    rbac:
+      namespaced: true
+  opensearch:
+    enabled: false

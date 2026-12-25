@@ -1,0 +1,12 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: v2
+name: opentelemetry-demo-torque
+description: Wraps the upstream opentelemetry-demo chart for Torque ephemeral environments
+type: application
+version: 0.1.0
+dependencies:
+  - name: opentelemetry-demo
+    version: 0.43.1
+    repository: https://open-telemetry.github.io/opentelemetry-helm-charts

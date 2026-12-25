@@ -1,0 +1,354 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+spec_version: 2
+description: >-
+  Ephemeral OpenTelemetry Demo (Astronomy Shop) on Kubernetes. Each tier is its own
+  Helm release of the upstream chart, so tiers deploy in dependency order (in parallel
+  where possible) and a single tier can be updated in place. Every component's image
+  tag is its own input; an empty value falls back to image_tag.
+
+inputs:
+  agent:
+    type: agent
+    description: Torque agent (Kubernetes cluster) that hosts the environment
+  image_repository:
+    type: string
+    default: ghcr.io/open-telemetry/demo
+    description: Image repository; components are pulled as <repository>:<tag>
+  image_tag:
+    type: string
+    default: "3.2.0"
+    description: Shared tag prefix used by flagd-ui and by any component whose own tag is empty
+  registry_username:
+    type: string
+    default: ""
+    description: Registry user for private images (leave empty for public images)
+  registry_password:
+    type: string
+    sensitive: true
+    default: ""
+    description: Registry token with read:packages (leave empty for public images)
+  service_type:
+    type: string
+    default: LoadBalancer
+    allowed-values: ["LoadBalancer", "ClusterIP", "NodePort"]
+    description: Service type for frontend-proxy, the store's entry point
+  accounting_tag:
+    type: string
+    default: ""
+    description: Full image tag for accounting (e.g. b42-1a2b3c4-accounting); empty uses image_tag
+  ad_tag:
+    type: string
+    default: ""
+    description: Full image tag for ad (e.g. b42-1a2b3c4-ad); empty uses image_tag
+  agent_tag:
+    type: string
+    default: ""
+    description: Full image tag for agent (e.g. b42-1a2b3c4-agent); empty uses image_tag
+  cart_tag:
+    type: string
+    default: ""
+    description: Full image tag for cart (e.g. b42-1a2b3c4-cart); empty uses image_tag
+  chatbot_tag:
+    type: string
+    default: ""
+    description: Full image tag for chatbot (e.g. b42-1a2b3c4-chatbot); empty uses image_tag
+  checkout_tag:
+    type: string
+    default: ""
+    description: Full image tag for checkout (e.g. b42-1a2b3c4-checkout); empty uses image_tag
+  currency_tag:
+    type: string
+    default: ""
+    description: Full image tag for currency (e.g. b42-1a2b3c4-currency); empty uses image_tag
+  email_tag:
+    type: string
+    default: ""
+    description: Full image tag for email (e.g. b42-1a2b3c4-email); empty uses image_tag
+  fraud_detection_tag:
+    type: string
+    default: ""
+    description: Full image tag for fraud-detection (e.g. b42-1a2b3c4-fraud-detection); empty uses image_tag
+  frontend_tag:
+    type: string
+    default: ""
+    description: Full image tag for frontend (e.g. b42-1a2b3c4-frontend); empty uses image_tag
+  frontend_proxy_tag:
+    type: string
+    default: ""
+    description: Full image tag for frontend-proxy (e.g. b42-1a2b3c4-frontend-proxy); empty uses image_tag
+  image_provider_tag:
+    type: string
+    default: ""
+    description: Full image tag for image-provider (e.g. b42-1a2b3c4-image-provider); empty uses image_tag
+  kafka_tag:
+    type: string
+    default: ""
+    description: Full image tag for kafka (e.g. b42-1a2b3c4-kafka); empty uses image_tag
+  load_generator_tag:
+    type: string
+    default: ""
+    description: Full image tag for load-generator (e.g. b42-1a2b3c4-load-generator); empty uses image_tag
+  mcp_tag:
+    type: string
+    default: ""
+    description: Full image tag for mcp (e.g. b42-1a2b3c4-mcp); empty uses image_tag
+  opamp_server_tag:
+    type: string
+    default: ""
+    description: Full image tag for opamp-server (e.g. b42-1a2b3c4-opamp-server); empty uses image_tag
+  payment_tag:
+    type: string
+    default: ""
+    description: Full image tag for payment (e.g. b42-1a2b3c4-payment); empty uses image_tag
+  product_catalog_tag:
+    type: string
+    default: ""
+    description: Full image tag for product-catalog (e.g. b42-1a2b3c4-product-catalog); empty uses image_tag
+  quote_tag:
+    type: string
+    default: ""
+    description: Full image tag for quote (e.g. b42-1a2b3c4-quote); empty uses image_tag
+  recommendation_tag:
+    type: string
+    default: ""
+    description: Full image tag for recommendation (e.g. b42-1a2b3c4-recommendation); empty uses image_tag
+  shipping_tag:
+    type: string
+    default: ""
+    description: Full image tag for shipping (e.g. b42-1a2b3c4-shipping); empty uses image_tag
+  telemetry_docs_tag:
+    type: string
+    default: ""
+    description: Full image tag for telemetry-docs (e.g. b42-1a2b3c4-telemetry-docs); empty uses image_tag
+
+outputs:
+  app_url:
+    kind: link
+    quick: true
+    value: '{{ .grains.frontend.scripts.post-helm-install.outputs.url }}'
+  namespace:
+    value: 'otel-demo-{{ envId | downcase }}'
+
+grains:
+  prepare:
+    kind: shell
+    spec:
+      agent:
+        name: '{{ .inputs.agent }}'
+      env-vars:
+        - NAMESPACE: 'otel-demo-{{ envId | downcase }}'
+        - REGISTRY_USERNAME: '{{ .inputs.registry_username }}'
+        - REGISTRY_PASSWORD: '{{ .inputs.registry_password }}'
+      activities:
+        deploy:
+          commands:
+            - name: namespace
+              command: >-
+                kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - &&
+                if [ -n "$REGISTRY_PASSWORD" ]; then
+                kubectl -n "$NAMESPACE" create secret docker-registry ghcr-pull --docker-server=ghcr.io
+                --docker-username="$REGISTRY_USERNAME" --docker-password="$REGISTRY_PASSWORD"
+                --dry-run=client -o yaml | kubectl apply -f - ;
+                fi
+        destroy:
+          commands:
+            - 'kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=false'
+
+  observability:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.opentelemetry-collector.enabled: 'true'
+        - opentelemetry-demo.jaeger.enabled: 'true'
+        - opentelemetry-demo.prometheus.enabled: 'true'
+        - opentelemetry-demo.grafana.enabled: 'true'
+        - opentelemetry-demo.opensearch.enabled: 'true'
+        - opentelemetry-demo.opentelemetry-collector.clusterRole.name: 'otel-demo-{{ envId | downcase }}-otel-collector'
+        - opentelemetry-demo.opentelemetry-collector.clusterRole.clusterRoleBinding.name: 'otel-demo-{{ envId | downcase }}-otel-collector'
+
+  data:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.kafka.enabled: 'true'
+        - opentelemetry-demo.components.kafka.imageOverride.tag: '{{ .inputs.kafka_tag }}'
+        - opentelemetry-demo.components.astronomy-db.enabled: 'true'
+        - opentelemetry-demo.components.valkey-cart.enabled: 'true'
+        - opentelemetry-demo.components.flagd.enabled: 'true'
+
+  extras:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.telemetry-docs.enabled: 'true'
+        - opentelemetry-demo.components.telemetry-docs.imageOverride.tag: '{{ .inputs.telemetry_docs_tag }}'
+        - opentelemetry-demo.components.opamp-server.enabled: 'true'
+        - opentelemetry-demo.components.opamp-server.imageOverride.tag: '{{ .inputs.opamp_server_tag }}'
+
+  backend:
+    kind: helm
+    depends-on: observability, data
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.accounting.enabled: 'true'
+        - opentelemetry-demo.components.accounting.imageOverride.tag: '{{ .inputs.accounting_tag }}'
+        - opentelemetry-demo.components.ad.enabled: 'true'
+        - opentelemetry-demo.components.ad.imageOverride.tag: '{{ .inputs.ad_tag }}'
+        - opentelemetry-demo.components.cart.enabled: 'true'
+        - opentelemetry-demo.components.cart.imageOverride.tag: '{{ .inputs.cart_tag }}'
+        - opentelemetry-demo.components.checkout.enabled: 'true'
+        - opentelemetry-demo.components.checkout.imageOverride.tag: '{{ .inputs.checkout_tag }}'
+        - opentelemetry-demo.components.currency.enabled: 'true'
+        - opentelemetry-demo.components.currency.imageOverride.tag: '{{ .inputs.currency_tag }}'
+        - opentelemetry-demo.components.email.enabled: 'true'
+        - opentelemetry-demo.components.email.imageOverride.tag: '{{ .inputs.email_tag }}'
+        - opentelemetry-demo.components.fraud-detection.enabled: 'true'
+        - opentelemetry-demo.components.fraud-detection.imageOverride.tag: '{{ .inputs.fraud_detection_tag }}'
+        - opentelemetry-demo.components.payment.enabled: 'true'
+        - opentelemetry-demo.components.payment.imageOverride.tag: '{{ .inputs.payment_tag }}'
+        - opentelemetry-demo.components.product-catalog.enabled: 'true'
+        - opentelemetry-demo.components.product-catalog.imageOverride.tag: '{{ .inputs.product_catalog_tag }}'
+        - opentelemetry-demo.components.quote.enabled: 'true'
+        - opentelemetry-demo.components.quote.imageOverride.tag: '{{ .inputs.quote_tag }}'
+        - opentelemetry-demo.components.recommendation.enabled: 'true'
+        - opentelemetry-demo.components.recommendation.imageOverride.tag: '{{ .inputs.recommendation_tag }}'
+        - opentelemetry-demo.components.shipping.enabled: 'true'
+        - opentelemetry-demo.components.shipping.imageOverride.tag: '{{ .inputs.shipping_tag }}'
+
+  agentic:
+    kind: helm
+    depends-on: backend
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.agent.enabled: 'true'
+        - opentelemetry-demo.components.agent.imageOverride.tag: '{{ .inputs.agent_tag }}'
+        - opentelemetry-demo.components.mcp.enabled: 'true'
+        - opentelemetry-demo.components.mcp.imageOverride.tag: '{{ .inputs.mcp_tag }}'
+        - opentelemetry-demo.components.chatbot.enabled: 'true'
+        - opentelemetry-demo.components.chatbot.imageOverride.tag: '{{ .inputs.chatbot_tag }}'
+
+  frontend:
+    kind: helm
+    depends-on: backend, extras
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.frontend.enabled: 'true'
+        - opentelemetry-demo.components.frontend.imageOverride.tag: '{{ .inputs.frontend_tag }}'
+        - opentelemetry-demo.components.frontend-proxy.enabled: 'true'
+        - opentelemetry-demo.components.frontend-proxy.imageOverride.tag: '{{ .inputs.frontend_proxy_tag }}'
+        - opentelemetry-demo.components.image-provider.enabled: 'true'
+        - opentelemetry-demo.components.image-provider.imageOverride.tag: '{{ .inputs.image_provider_tag }}'
+        - opentelemetry-demo.components.frontend-proxy.service.type: '{{ .inputs.service_type }}'
+      scripts:
+        post-helm-install:
+          source:
+            store: opentelemetry-demo
+            path: torque/scripts/get-service-url.sh
+          arguments: 'otel-demo-{{ envId | downcase }} frontend-proxy 8080'
+          outputs:
+            - url
+
+  loadgen:
+    kind: helm
+    depends-on: frontend
+    spec:
+      source:
+        store: opentelemetry-demo
+        path: torque/charts/opentelemetry-demo
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'otel-demo-{{ envId | downcase }}'
+      commands:
+        - dep up torque/charts/opentelemetry-demo
+      command-arguments: '--wait --timeout 20m'
+      inputs:
+        - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
+        - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
+        - opentelemetry-demo.components.load-generator.enabled: 'true'
+        - opentelemetry-demo.components.load-generator.imageOverride.tag: '{{ .inputs.load_generator_tag }}'
+
+  smoke:
+    kind: shell
+    depends-on: frontend, agentic, loadgen
+    spec:
+      agent:
+        name: '{{ .inputs.agent }}'
+      env-vars:
+        - STORE: 'http://frontend-proxy.otel-demo-{{ envId | downcase }}.svc.cluster.local:8080'
+      activities:
+        deploy:
+          commands:
+            - 'curl -fsS --retry 30 --retry-delay 10 --retry-all-errors -o /dev/null "$STORE/"'
+            - 'curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$STORE/api/products" | grep -q "\"id\""'
+            - 'curl -fsS --retry 10 --retry-delay 10 --retry-all-errors -o /dev/null "$STORE/jaeger/ui/"'
