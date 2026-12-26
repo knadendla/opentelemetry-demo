@@ -70,7 +70,8 @@ environment update can change one component's tag and redeploy only its tier.
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `TORQUE_TOKEN` | Torque long-term API token |
-| Secret | `LINEAR_API_KEY` | Optional, Linear API key: new baseline CVEs become Linear issues |
+| Secret | `LINEAR_API_KEY` | Optional, Linear API key: security findings become Linear issues |
+| Secret | `SECURITY_ALERTS_TOKEN` | Optional, token that reads Dependabot and secret scanning alerts |
 | Variable | `TORQUE_SPACE` | Torque space name |
 | Variable | `TORQUE_AGENT` | Torque Kubernetes agent name |
 | Variable | `TORQUE_REPOSITORY` | Optional, repository name in Torque if not the default |
