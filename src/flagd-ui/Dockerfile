@@ -18,7 +18,7 @@ FROM docker.io/hexpm/elixir:1.20.5-erlang-29.1.2-debian-trixie-20261123-slim@sha
 
 # install build dependencies
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends build-essential git \
+  && apt-get install -y --no-install-recommends build-essential git curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
 # prepare build dir
@@ -63,6 +63,20 @@ RUN mkdir config
 # to be re-compiled.
 COPY ./src/flagd-ui/config/config.exs ./src/flagd-ui/config/${MIX_ENV}.exs ./src/flagd-ui/config/runtime.exs config/
 RUN mix deps.compile
+
+# Fetch the tailwind and esbuild executables with curl, where mix assets.setup would put them: the Erlang
+# HTTP client in tailwind 0.5.2 and esbuild 0.10.1 rejects GitHub's certificate chain
+# ({bad_cert, max_path_length_reached}). assets.setup (--if-missing) then finds them in place.
+RUN set -eu; \
+  target="linux-$(uname -m | sed -e 's/x86_64/x64/' -e 's/aarch64/arm64/')"; \
+  tailwind=$(sed -n '/^config :tailwind/,/version:/s/.*version: "\(.*\)".*/\1/p' config/config.exs); \
+  esbuild=$(sed -n '/^config :esbuild/,/version:/s/.*version: "\(.*\)".*/\1/p' config/config.exs); \
+  mkdir -p _build; \
+  curl -fsSL -o "_build/tailwind-$target-$tailwind" \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/v$tailwind/tailwindcss-$target"; \
+  curl -fsSL "https://registry.npmjs.org/@esbuild/$target/-/$target-$esbuild.tgz" \
+    | tar -xzO package/bin/esbuild > "_build/esbuild-$target"; \
+  chmod +x "_build/tailwind-$target-$tailwind" "_build/esbuild-$target"
 
 RUN mix assets.setup
 
