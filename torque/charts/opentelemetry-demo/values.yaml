@@ -48,6 +48,35 @@ opentelemetry-demo:
       enabled: false
     flagd:
       enabled: false
+      # The chart's flagd-ui sidecar (copied from the chart's values), pulled from its own package. A Torque
+      # input can't change one item of this list (--set replaces the whole list), so it stays at :baseline;
+      # .github/scripts/deploy-kind.sh sets this run's tag.
+      sidecarContainers:
+      - name: flagd-ui
+        useDefault:
+          env: true
+        service:
+          port: 4000
+        env:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://$(OTEL_COLLECTOR_NAME):4318
+        - name: FLAGD_UI_PORT
+          value: '4000'
+        - name: SECRET_KEY_BASE
+          value: yYrECL4qbNwleYInGJYvVnSkwJuSQJ4ijPTx5tirGUXrbznFIBFVJdPl5t6O9ASw
+        - name: PHX_HOST
+          value: localhost
+        - name: OTEL_RESOURCE_ATTRIBUTES_EXTRA
+          value: service.criticality=low
+        resources:
+          limits:
+            memory: 250Mi
+        volumeMounts:
+        - name: config-rw
+          mountPath: /app/data
+        imageOverride:
+          repository: ghcr.io/knadendla/opentelemetry-demo/flagd-ui
+          tag: baseline
     kafka:
       enabled: false
     astronomy-db:

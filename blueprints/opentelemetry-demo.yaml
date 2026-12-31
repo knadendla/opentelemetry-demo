@@ -5,8 +5,8 @@ spec_version: 2
 description: >-
   Ephemeral OpenTelemetry Demo (Astronomy Shop) on Kubernetes. Each tier is its own
   Helm release of the upstream chart, so tiers deploy in dependency order (in parallel
-  where possible) and a single tier can be updated in place. Every component's image
-  tag is its own input; an empty value falls back to image_tag.
+  where possible) and a single tier can be updated in place. Every component is pulled
+  from its own package, <image_repository>/<component>, at its own tag input.
 
 inputs:
   agent:
@@ -15,11 +15,11 @@ inputs:
   image_repository:
     type: string
     default: ghcr.io/open-telemetry/demo
-    description: Image repository; components are pulled as <repository>:<tag>
+    description: Image repository; components are pulled as <repository>/<component>:<tag>
   image_tag:
     type: string
     default: "3.2.0"
-    description: Shared tag prefix used by flagd-ui and by any component whose own tag is empty
+    description: Default image tag of the chart (flagd's flagd-ui sidecar is pinned to flagd-ui:baseline in torque/charts/opentelemetry-demo/values.yaml)
   registry_username:
     type: string
     default: ""
@@ -37,91 +37,91 @@ inputs:
   accounting_tag:
     type: string
     default: ""
-    description: Full image tag for accounting (e.g. b42-1a2b3c4-accounting); empty uses image_tag
+    description: Image tag for accounting (e.g. b42-1a2b3c4 or baseline)
   ad_tag:
     type: string
     default: ""
-    description: Full image tag for ad (e.g. b42-1a2b3c4-ad); empty uses image_tag
+    description: Image tag for ad (e.g. b42-1a2b3c4 or baseline)
   agent_tag:
     type: string
     default: ""
-    description: Full image tag for agent (e.g. b42-1a2b3c4-agent); empty uses image_tag
+    description: Image tag for agent (e.g. b42-1a2b3c4 or baseline)
   cart_tag:
     type: string
     default: ""
-    description: Full image tag for cart (e.g. b42-1a2b3c4-cart); empty uses image_tag
+    description: Image tag for cart (e.g. b42-1a2b3c4 or baseline)
   chatbot_tag:
     type: string
     default: ""
-    description: Full image tag for chatbot (e.g. b42-1a2b3c4-chatbot); empty uses image_tag
+    description: Image tag for chatbot (e.g. b42-1a2b3c4 or baseline)
   checkout_tag:
     type: string
     default: ""
-    description: Full image tag for checkout (e.g. b42-1a2b3c4-checkout); empty uses image_tag
+    description: Image tag for checkout (e.g. b42-1a2b3c4 or baseline)
   currency_tag:
     type: string
     default: ""
-    description: Full image tag for currency (e.g. b42-1a2b3c4-currency); empty uses image_tag
+    description: Image tag for currency (e.g. b42-1a2b3c4 or baseline)
   email_tag:
     type: string
     default: ""
-    description: Full image tag for email (e.g. b42-1a2b3c4-email); empty uses image_tag
+    description: Image tag for email (e.g. b42-1a2b3c4 or baseline)
   fraud_detection_tag:
     type: string
     default: ""
-    description: Full image tag for fraud-detection (e.g. b42-1a2b3c4-fraud-detection); empty uses image_tag
+    description: Image tag for fraud-detection (e.g. b42-1a2b3c4 or baseline)
   frontend_tag:
     type: string
     default: ""
-    description: Full image tag for frontend (e.g. b42-1a2b3c4-frontend); empty uses image_tag
+    description: Image tag for frontend (e.g. b42-1a2b3c4 or baseline)
   frontend_proxy_tag:
     type: string
     default: ""
-    description: Full image tag for frontend-proxy (e.g. b42-1a2b3c4-frontend-proxy); empty uses image_tag
+    description: Image tag for frontend-proxy (e.g. b42-1a2b3c4 or baseline)
   image_provider_tag:
     type: string
     default: ""
-    description: Full image tag for image-provider (e.g. b42-1a2b3c4-image-provider); empty uses image_tag
+    description: Image tag for image-provider (e.g. b42-1a2b3c4 or baseline)
   kafka_tag:
     type: string
     default: ""
-    description: Full image tag for kafka (e.g. b42-1a2b3c4-kafka); empty uses image_tag
+    description: Image tag for kafka (e.g. b42-1a2b3c4 or baseline)
   load_generator_tag:
     type: string
     default: ""
-    description: Full image tag for load-generator (e.g. b42-1a2b3c4-load-generator); empty uses image_tag
+    description: Image tag for load-generator (e.g. b42-1a2b3c4 or baseline)
   mcp_tag:
     type: string
     default: ""
-    description: Full image tag for mcp (e.g. b42-1a2b3c4-mcp); empty uses image_tag
+    description: Image tag for mcp (e.g. b42-1a2b3c4 or baseline)
   opamp_server_tag:
     type: string
     default: ""
-    description: Full image tag for opamp-server (e.g. b42-1a2b3c4-opamp-server); empty uses image_tag
+    description: Image tag for opamp-server (e.g. b42-1a2b3c4 or baseline)
   payment_tag:
     type: string
     default: ""
-    description: Full image tag for payment (e.g. b42-1a2b3c4-payment); empty uses image_tag
+    description: Image tag for payment (e.g. b42-1a2b3c4 or baseline)
   product_catalog_tag:
     type: string
     default: ""
-    description: Full image tag for product-catalog (e.g. b42-1a2b3c4-product-catalog); empty uses image_tag
+    description: Image tag for product-catalog (e.g. b42-1a2b3c4 or baseline)
   quote_tag:
     type: string
     default: ""
-    description: Full image tag for quote (e.g. b42-1a2b3c4-quote); empty uses image_tag
+    description: Image tag for quote (e.g. b42-1a2b3c4 or baseline)
   recommendation_tag:
     type: string
     default: ""
-    description: Full image tag for recommendation (e.g. b42-1a2b3c4-recommendation); empty uses image_tag
+    description: Image tag for recommendation (e.g. b42-1a2b3c4 or baseline)
   shipping_tag:
     type: string
     default: ""
-    description: Full image tag for shipping (e.g. b42-1a2b3c4-shipping); empty uses image_tag
+    description: Image tag for shipping (e.g. b42-1a2b3c4 or baseline)
   telemetry_docs_tag:
     type: string
     default: ""
-    description: Full image tag for telemetry-docs (e.g. b42-1a2b3c4-telemetry-docs); empty uses image_tag
+    description: Image tag for telemetry-docs (e.g. b42-1a2b3c4 or baseline)
 
 outputs:
   app_url:
@@ -197,6 +197,7 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.kafka.enabled: 'true'
+        - opentelemetry-demo.components.kafka.imageOverride.repository: '{{ .inputs.image_repository }}/kafka'
         - opentelemetry-demo.components.kafka.imageOverride.tag: '{{ .inputs.kafka_tag }}'
         - opentelemetry-demo.components.astronomy-db.enabled: 'true'
         - opentelemetry-demo.components.valkey-cart.enabled: 'true'
@@ -219,8 +220,10 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.telemetry-docs.enabled: 'true'
+        - opentelemetry-demo.components.telemetry-docs.imageOverride.repository: '{{ .inputs.image_repository }}/telemetry-docs'
         - opentelemetry-demo.components.telemetry-docs.imageOverride.tag: '{{ .inputs.telemetry_docs_tag }}'
         - opentelemetry-demo.components.opamp-server.enabled: 'true'
+        - opentelemetry-demo.components.opamp-server.imageOverride.repository: '{{ .inputs.image_repository }}/opamp-server'
         - opentelemetry-demo.components.opamp-server.imageOverride.tag: '{{ .inputs.opamp_server_tag }}'
 
   backend:
@@ -240,28 +243,40 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.accounting.enabled: 'true'
+        - opentelemetry-demo.components.accounting.imageOverride.repository: '{{ .inputs.image_repository }}/accounting'
         - opentelemetry-demo.components.accounting.imageOverride.tag: '{{ .inputs.accounting_tag }}'
         - opentelemetry-demo.components.ad.enabled: 'true'
+        - opentelemetry-demo.components.ad.imageOverride.repository: '{{ .inputs.image_repository }}/ad'
         - opentelemetry-demo.components.ad.imageOverride.tag: '{{ .inputs.ad_tag }}'
         - opentelemetry-demo.components.cart.enabled: 'true'
+        - opentelemetry-demo.components.cart.imageOverride.repository: '{{ .inputs.image_repository }}/cart'
         - opentelemetry-demo.components.cart.imageOverride.tag: '{{ .inputs.cart_tag }}'
         - opentelemetry-demo.components.checkout.enabled: 'true'
+        - opentelemetry-demo.components.checkout.imageOverride.repository: '{{ .inputs.image_repository }}/checkout'
         - opentelemetry-demo.components.checkout.imageOverride.tag: '{{ .inputs.checkout_tag }}'
         - opentelemetry-demo.components.currency.enabled: 'true'
+        - opentelemetry-demo.components.currency.imageOverride.repository: '{{ .inputs.image_repository }}/currency'
         - opentelemetry-demo.components.currency.imageOverride.tag: '{{ .inputs.currency_tag }}'
         - opentelemetry-demo.components.email.enabled: 'true'
+        - opentelemetry-demo.components.email.imageOverride.repository: '{{ .inputs.image_repository }}/email'
         - opentelemetry-demo.components.email.imageOverride.tag: '{{ .inputs.email_tag }}'
         - opentelemetry-demo.components.fraud-detection.enabled: 'true'
+        - opentelemetry-demo.components.fraud-detection.imageOverride.repository: '{{ .inputs.image_repository }}/fraud-detection'
         - opentelemetry-demo.components.fraud-detection.imageOverride.tag: '{{ .inputs.fraud_detection_tag }}'
         - opentelemetry-demo.components.payment.enabled: 'true'
+        - opentelemetry-demo.components.payment.imageOverride.repository: '{{ .inputs.image_repository }}/payment'
         - opentelemetry-demo.components.payment.imageOverride.tag: '{{ .inputs.payment_tag }}'
         - opentelemetry-demo.components.product-catalog.enabled: 'true'
+        - opentelemetry-demo.components.product-catalog.imageOverride.repository: '{{ .inputs.image_repository }}/product-catalog'
         - opentelemetry-demo.components.product-catalog.imageOverride.tag: '{{ .inputs.product_catalog_tag }}'
         - opentelemetry-demo.components.quote.enabled: 'true'
+        - opentelemetry-demo.components.quote.imageOverride.repository: '{{ .inputs.image_repository }}/quote'
         - opentelemetry-demo.components.quote.imageOverride.tag: '{{ .inputs.quote_tag }}'
         - opentelemetry-demo.components.recommendation.enabled: 'true'
+        - opentelemetry-demo.components.recommendation.imageOverride.repository: '{{ .inputs.image_repository }}/recommendation'
         - opentelemetry-demo.components.recommendation.imageOverride.tag: '{{ .inputs.recommendation_tag }}'
         - opentelemetry-demo.components.shipping.enabled: 'true'
+        - opentelemetry-demo.components.shipping.imageOverride.repository: '{{ .inputs.image_repository }}/shipping'
         - opentelemetry-demo.components.shipping.imageOverride.tag: '{{ .inputs.shipping_tag }}'
 
   agentic:
@@ -281,10 +296,13 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.agent.enabled: 'true'
+        - opentelemetry-demo.components.agent.imageOverride.repository: '{{ .inputs.image_repository }}/agent'
         - opentelemetry-demo.components.agent.imageOverride.tag: '{{ .inputs.agent_tag }}'
         - opentelemetry-demo.components.mcp.enabled: 'true'
+        - opentelemetry-demo.components.mcp.imageOverride.repository: '{{ .inputs.image_repository }}/mcp'
         - opentelemetry-demo.components.mcp.imageOverride.tag: '{{ .inputs.mcp_tag }}'
         - opentelemetry-demo.components.chatbot.enabled: 'true'
+        - opentelemetry-demo.components.chatbot.imageOverride.repository: '{{ .inputs.image_repository }}/chatbot'
         - opentelemetry-demo.components.chatbot.imageOverride.tag: '{{ .inputs.chatbot_tag }}'
 
   frontend:
@@ -304,10 +322,13 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.frontend.enabled: 'true'
+        - opentelemetry-demo.components.frontend.imageOverride.repository: '{{ .inputs.image_repository }}/frontend'
         - opentelemetry-demo.components.frontend.imageOverride.tag: '{{ .inputs.frontend_tag }}'
         - opentelemetry-demo.components.frontend-proxy.enabled: 'true'
+        - opentelemetry-demo.components.frontend-proxy.imageOverride.repository: '{{ .inputs.image_repository }}/frontend-proxy'
         - opentelemetry-demo.components.frontend-proxy.imageOverride.tag: '{{ .inputs.frontend_proxy_tag }}'
         - opentelemetry-demo.components.image-provider.enabled: 'true'
+        - opentelemetry-demo.components.image-provider.imageOverride.repository: '{{ .inputs.image_repository }}/image-provider'
         - opentelemetry-demo.components.image-provider.imageOverride.tag: '{{ .inputs.image_provider_tag }}'
         - opentelemetry-demo.components.frontend-proxy.service.type: '{{ .inputs.service_type }}'
       scripts:
@@ -336,6 +357,7 @@ grains:
         - opentelemetry-demo.default.image.repository: '{{ .inputs.image_repository }}'
         - opentelemetry-demo.default.image.tag: '{{ .inputs.image_tag }}'
         - opentelemetry-demo.components.load-generator.enabled: 'true'
+        - opentelemetry-demo.components.load-generator.imageOverride.repository: '{{ .inputs.image_repository }}/load-generator'
         - opentelemetry-demo.components.load-generator.imageOverride.tag: '{{ .inputs.load_generator_tag }}'
 
   smoke:

@@ -68,8 +68,7 @@ jobs:
       # what is specific to this app
       app: opentelemetry-demo
       env_prefix: otel-demo
-      image_template: ":{tag}"
-      tag_style: suffixed
+      image_template: "/{image}:{tag}" # one package per image: ghcr.io/<owner>/opentelemetry-demo/<image>:<tag>
       shared_paths: .env
       shared_tag_from: flagd-ui
       shared_tag_input: image_tag
