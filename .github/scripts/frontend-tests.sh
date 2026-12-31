@@ -8,9 +8,9 @@
 set -euo pipefail
 
 if [ "${VARIANT:?}" = "baseline" ]; then
-  tag="baseline-frontend-tests"
+  tag=baseline
 else
-  tag=$(jq -r '."frontend-tests" // "baseline-frontend-tests"' <<< "${TAGS:-{\}}")
+  tag=$(jq -r '."frontend-tests" // "baseline"' <<< "${TAGS:-{\}}")
 fi
 # joins the kind network when the environment runs in kind (DOCKER_NETWORK is set by the gate)
-docker run --rm --network "${DOCKER_NETWORK:-bridge}" -e NODE_ENV=production -e FRONTEND_ADDR="${APP_URL#http://}" "${IMAGE_REPOSITORY:?}:$tag"
+docker run --rm --network "${DOCKER_NETWORK:-bridge}" -e NODE_ENV=production -e FRONTEND_ADDR="${APP_URL#http://}" "${IMAGE_REPOSITORY:?}/frontend-tests:$tag"
